@@ -368,21 +368,6 @@ app.patch('/usuarios/:id', (req, res) => {
   res.json(usuarioActualizado);
 });
 
-// Primera llamada PUT
-PUT /productos/123
-{
-  "nombre": "Laptop Gaming",
-  "precio": 1200,
-  "categoria": "Electrónicos"
-}
-
-// Segunda llamada PUT idéntica produce el mismo resultado
-PUT /productos/123
-{
-  "nombre": "Laptop Gaming",
-  "precio": 1200,
-  "categoria": "Electrónicos"
-}
 
 app.patch('/productos/:id', (req, res) => {
   const { id } = req.params;
@@ -575,6 +560,351 @@ app.put('/proyectos/:id', (req, res) => {
   res.json(proyectos[id]);
 });
 
+app.delete('/ruta', (req, res) => {
+  // Lógica de eliminación
+});
+
+app.delete('/usuarios/:id', (req, res) => {
+  const userId = req.params.id;
+
+  // Simulación de eliminación de base de datos
+  const usuarioEliminado = eliminarUsuario(userId);
+
+  if (usuarioEliminado) {
+    res.status(204).send(); // 204 No Content - eliminación exitosa
+  } else {
+    res.status(404).json({ error: 'Usuario no encontrado' });
+  }
+});
+
+app.delete('/productos/:id', async (req, res) => {
+  const productId = parseInt(req.params.id);
+
+  // Verificar si el producto existe
+  const producto = await buscarProducto(productId);
+
+  if (!producto) {
+    return res.status(404).json({
+      error: 'Producto no encontrado',
+      id: productId
+    });
+  }
+
+  // Proceder con la eliminación
+  await eliminarProducto(productId);
+
+  res.status(204).send();
+});
+
+app.delete('/tareas/:id', (req, res) => {
+  const tareaId = req.params.id;
+  const tarea = buscarTarea(tareaId);
+
+  if (!tarea) {
+    return res.status(404).json({ error: 'Tarea no encontrada' });
+  }
+
+  eliminarTarea(tareaId);
+
+  // Devolver información del recurso eliminado
+  res.status(200).json({
+    mensaje: 'Tarea eliminada correctamente',
+    tarea: {
+      id: tarea.id,
+      titulo: tarea.titulo,
+      fechaEliminacion: new Date().toISOString()
+    }
+  });
+});
+
+app.delete('/archivos', (req, res) => {
+  const ids = req.query.ids;
+
+  if (!ids) {
+    return res.status(400).json({
+      error: 'Se requiere especificar los IDs a eliminar'
+    });
+  }
+
+  // Convertir string de IDs separados por coma a array
+  const idsArray = ids.split(',').map(id => parseInt(id.trim()));
+  const resultados = [];
+
+  idsArray.forEach(id => {
+    const eliminado = eliminarArchivo(id);
+    resultados.push({ id, eliminado });
+  });
+
+  res.status(200).json({
+    mensaje: 'Proceso de eliminación completado',
+    resultados
+  });
+});
+
+app.delete('/comentarios/:id', async (req, res) => {
+  try {
+    const comentarioId = req.params.id;
+
+    // Validar formato del ID
+    if (!comentarioId.match(/^\d+$/)) {
+      return res.status(400).json({
+        error: 'ID de comentario inválido'
+      });
+    }
+
+    const resultado = await eliminarComentario(comentarioId);
+
+    if (resultado.error) {
+      return res.status(500).json({
+        error: 'Error interno del servidor',
+        detalle: resultado.error
+      });
+    }
+
+    res.status(204).send();
+
+  } catch (error) {
+    console.error('Error eliminando comentario:', error);
+    res.status(500).json({
+      error: 'Error interno del servidor'
+    });
+  }
+});
+
+app.delete('/posts/:id', (req, res) => {
+  const postId = req.params.id;
+  const usuarioId = req.headers['user-id']; // Simulando autenticación
+
+  const post = buscarPost(postId);
+
+  if (!post) {
+    return res.status(404).json({ error: 'Post no encontrado' });
+  }
+
+  // Verificar permisos de eliminación
+  if (post.autorId !== usuarioId) {
+    return res.status(403).json({
+      error: 'No tienes permisos para eliminar este post'
+    });
+  }
+
+  eliminarPost(postId);
+  res.status(204).send();
+});
+
+app.delete('/documentos/:id', (req, res) => {
+  const documentoId = req.params.id;
+  const confirmacion = req.query.confirm;
+
+  if (confirmacion !== 'true') {
+    return res.status(400).json({
+      error: 'Eliminación requiere confirmación',
+      mensaje: 'Añade ?confirm=true para confirmar la eliminación',
+      recurso: { id: documentoId, tipo: 'documento' }
+    });
+  }
+
+  // Proceder con la eliminación confirmada
+  const eliminado = eliminarDocumento(documentoId);
+
+  if (eliminado) {
+    res.status(204).send();
+  } else {
+    res.status(404).json({ error: 'Documento no encontrado' });
+  }
+});
+
+app.delete('/cuentas/:id', (req, res) => {
+  const cuentaId = req.params.id;
+  const tokenConfirmacion = req.headers['confirmation-token'];
+
+  if (!tokenConfirmacion) {
+    return res.status(400).json({
+      error: 'Token de confirmación requerido',
+      instrucciones: 'Incluye el header confirmation-token'
+    });
+  }
+
+  // Validar token de confirmación
+  const tokenValido = validarTokenConfirmacion(tokenConfirmacion, cuentaId);
+
+  if (!tokenValido) {
+    return res.status(403).json({
+      error: 'Token de confirmación inválido o expirado'
+    });
+  }
+
+  // Eliminar cuenta tras confirmación válida
+  eliminarCuenta(cuentaId);
+
+  res.status(200).json({
+    mensaje: 'Cuenta eliminada correctamente',
+    timestamp: new Date().toISOString()
+  });
+});
+
+// Paso 1: Solicitar confirmación de eliminación
+app.post('/proyectos/:id/solicitar-eliminacion', (req, res) => {
+  const proyectoId = req.params.id;
+  const proyecto = buscarProyecto(proyectoId);
+
+  if (!proyecto) {
+    return res.status(404).json({ error: 'Proyecto no encontrado' });
+  }
+
+  // Generar token temporal para confirmación
+  const tokenConfirmacion = generarTokenTemporal(proyectoId);
+
+  res.status(200).json({
+    mensaje: 'Solicitud de eliminación registrada',
+    tokenConfirmacion,
+    expiraEn: '5 minutos',
+    proyecto: {
+      id: proyecto.id,
+      nombre: proyecto.nombre
+    }
+  });
+});
+
+// Paso 2: Ejecutar eliminación con confirmación
+app.delete('/proyectos/:id/confirmar', (req, res) => {
+  const proyectoId = req.params.id;
+  const { tokenConfirmacion } = req.body;
+
+  if (!verificarTokenTemporal(tokenConfirmacion, proyectoId)) {
+    return res.status(400).json({
+      error: 'Token de confirmación inválido o expirado',
+      accion: 'Solicita un nuevo token de eliminación'
+    });
+  }
+
+  // Proceder con eliminación confirmada
+  eliminarProyecto(proyectoId);
+  invalidarTokenTemporal(tokenConfirmacion);
+
+  res.status(204).send();
+});
+
+app.delete('/categorias/:id', async (req, res) => {
+  const categoriaId = req.params.id;
+  const forzarEliminacion = req.query.force === 'true';
+
+  const categoria = await buscarCategoria(categoriaId);
+
+  if (!categoria) {
+    return res.status(404).json({ error: 'Categoría no encontrada' });
+  }
+
+  // Verificar dependencias antes de eliminar
+  const productosAsociados = await contarProductosEnCategoria(categoriaId);
+
+  if (productosAsociados > 0 && !forzarEliminacion) {
+    return res.status(409).json({
+      error: 'La categoría contiene productos asociados',
+      detalles: {
+        categoria: categoria.nombre,
+        productosAfectados: productosAsociados,
+        consecuencias: [
+          'Se eliminarán todos los productos asociados',
+          'Esta acción no se puede deshacer'
+        ]
+      },
+      confirmacion: 'Añade ?force=true para proceder con la eliminación'
+    });
+  }
+
+  // Eliminar categoría y productos asociados
+  await eliminarCategoriaCompleta(categoriaId);
+
+  res.status(200).json({
+    mensaje: 'Categoría eliminada correctamente',
+    productosEliminados: productosAsociados
+  });
+});
+
+app.delete('/bases-datos/:id', (req, res) => {
+  const baseDatosId = req.params.id;
+  const tiempoConfirmacion = req.headers['confirmation-timestamp'];
+
+  if (!tiempoConfirmacion) {
+    return res.status(400).json({
+      error: 'Confirmación temporal requerida',
+      instrucciones: 'Espera 30 segundos y reenvía con confirmation-timestamp',
+      timestamp: Date.now()
+    });
+  }
+
+  const tiempoTranscurrido = Date.now() - parseInt(tiempoConfirmacion);
+  const tiempoMinimo = 30000; // 30 segundos
+
+  if (tiempoTranscurrido < tiempoMinimo) {
+    const tiempoRestante = Math.ceil((tiempoMinimo - tiempoTranscurrido) / 1000);
+
+    return res.status(425).json({
+      error: 'Tiempo de confirmación insuficiente',
+      tiempoRestante: `${tiempoRestante} segundos`,
+      razon: 'Medida de seguridad para operaciones críticas'
+    });
+  }
+
+  // Proceder con eliminación tras tiempo de espera
+  eliminarBaseDatos(baseDatosId);
+
+  res.status(204).send();
+});
+
+app.delete('/servidores/:id', (req, res) => {
+  const servidorId = req.params.id;
+  const {
+    confirmacionTexto,
+    tokenAutorizacion,
+    motivoEliminacion
+  } = req.body;
+
+  const servidor = buscarServidor(servidorId);
+
+  if (!servidor) {
+    return res.status(404).json({ error: 'Servidor no encontrado' });
+  }
+
+  // Validar confirmación textual
+  const textoEsperado = `ELIMINAR-${servidor.nombre}`;
+  if (confirmacionTexto !== textoEsperado) {
+    return res.status(400).json({
+      error: 'Confirmación textual incorrecta',
+      esperado: textoEsperado,
+      recibido: confirmacionTexto
+    });
+  }
+
+  // Validar token de autorización
+  if (!validarTokenAutorizacion(tokenAutorizacion)) {
+    return res.status(403).json({
+      error: 'Token de autorización inválido'
+    });
+  }
+
+  // Validar motivo de eliminación
+  if (!motivoEliminacion || motivoEliminacion.length < 10) {
+    return res.status(400).json({
+      error: 'Motivo de eliminación requerido',
+      requisito: 'Mínimo 10 caracteres explicando la razón'
+    });
+  }
+
+  // Registrar eliminación con auditoría
+  registrarEliminacionServidor(servidorId, motivoEliminacion);
+  eliminarServidor(servidorId);
+
+  res.status(200).json({
+    mensaje: 'Servidor eliminado correctamente',
+    auditoria: {
+      servidor: servidor.nombre,
+      motivo: motivoEliminacion,
+      timestamp: new Date().toISOString()
+    }
+  });
+});
 
 
 module.exports = router;
