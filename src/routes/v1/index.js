@@ -1,15 +1,12 @@
 const express = require('express');
 const router = express.Router();
 
-const usersRoutes = require('./users.routers');
+// Importar las rutas de usuarios
+const usersRoutes = require('./users.routes');
+router.use('/users', usersRoutes);
 
-router.use('/users',usersRoutes);
-
-const express = require('express');
-const app = express();
-
-// Ruta que acepta query strings
-app.get('/productos', (req, res) => {
+// Ruta que acepta query strings (ejemplo de productos)
+router.get('/productos', (req, res) => {
   const { categoria, precio, ordenar } = req.query;
 
   res.json({
@@ -21,9 +18,5 @@ app.get('/productos', (req, res) => {
     url: req.url
   });
 });
-
-
-
-
 
 module.exports = router;
